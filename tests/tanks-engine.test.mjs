@@ -25,10 +25,11 @@ test('all map sizes and match-scale layouts generate connected, symmetric mazes'
   let seed = 101;
   for (const sizeName of Object.keys(engine.MAP_SIZES)) {
     for (const players of [2, 8, 25]) {
-      for (const mode of ['battle', 'objective', 'soccer', 'payload']) {
+      for (const mode of ['battle', 'objective', 'soccer', 'payload', 'heist']) {
         const payload = mode === 'payload';
+        const heist = mode === 'heist';
         const maze = engine.createMaze(sizeName, seed++, players, mode === 'objective' || payload,
-          mode === 'soccer', false, false, false, false, payload);
+          mode === 'soccer', false, false, false, false, payload, heist);
         assertMazeStructure(maze);
         if (mode === 'soccer') {
           for (let row = 0; row < maze.rows; row += 1) {
@@ -54,6 +55,52 @@ test('all map sizes and match-scale layouts generate connected, symmetric mazes'
           assert.equal(Math.abs(path[index].col - path[index - 1].col)
             + Math.abs(path[index].row - path[index - 1].row), 1);
         }
+      }
+    }
+  }
+});
+
+test('Heist always has two distinct open routes between the jewel bases', () => {
+  const isOpen = (maze, from, to) => {
+    const [col, row] = from;
+    const [nextCol, nextRow] = to;
+    if (nextCol > col) return !maze.grid[row][col].right;
+    if (nextCol < col) return !maze.grid[row][col].left;
+    if (nextRow > row) return !maze.grid[row][col].bottom;
+    return !maze.grid[row][col].top;
+  };
+  const routeEdges = (path) => path.slice(1).map((point, index) => {
+    const pair = [path[index], point].map(([col, row]) => `${col},${row}`).sort();
+    return pair.join('|');
+  });
+  const pathIsOpen = (maze, path) => path.slice(1).every((point, index) => isOpen(maze, path[index], point));
+  for (let seed = 1; seed <= 12; seed += 1) {
+    const maze = engine.createMaze('tiny', seed * 71, 2, true, false, false, false, false, false, false, true);
+    const left = 1;
+    const right = maze.cols - 2;
+    const top = 1;
+    const bottom = maze.rows - 2;
+    const upperRoute = Array.from({ length: right - left + 1 }, (_, index) => [left + index, top]);
+    for (let row = top + 1; row <= bottom; row += 1) upperRoute.push([right, row]);
+    const lowerRoute = Array.from({ length: bottom - top + 1 }, (_, index) => [left, top + index]);
+    for (let col = left + 1; col <= right; col += 1) lowerRoute.push([col, bottom]);
+    assert.ok(pathIsOpen(maze, upperRoute), `upper route is open for seed ${seed}`);
+    assert.ok(pathIsOpen(maze, lowerRoute), `lower route is open for seed ${seed}`);
+    assert.equal(routeEdges(upperRoute).some((edge) => routeEdges(lowerRoute).includes(edge)), false,
+      `the two routes do not share maze passages for seed ${seed}`);
+  }
+});
+
+test('open Practice arenas keep only the outside border', () => {
+  for (let seed = 1; seed <= 12; seed += 1) {
+    const maze = engine.createMaze('tiny', seed * 97, 2, false, false, false, false, false, false, false, false, true);
+    for (let row = 0; row < maze.rows; row += 1) {
+      for (let col = 0; col < maze.cols; col += 1) {
+        const cell = maze.grid[row][col];
+        assert.equal(cell.top, row === 0, `top wall at ${col},${row} for seed ${seed}`);
+        assert.equal(cell.left, col === 0, `left wall at ${col},${row} for seed ${seed}`);
+        assert.equal(cell.bottom, row === maze.rows - 1, `bottom wall at ${col},${row} for seed ${seed}`);
+        assert.equal(cell.right, col === maze.cols - 1, `right wall at ${col},${row} for seed ${seed}`);
       }
     }
   }

@@ -354,7 +354,7 @@ input[type=range]::-webkit-slider-thumb { margin-top: -6px; }
 .tanks-control-row > span { white-space: nowrap; }
 
 /* Practice sandbox controls and Hard Survival setup. */
-.practice-mode-options { margin-top: 12px; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; }
+.practice-mode-options { margin-top: 12px; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
 .practice-mode-button, .survival-difficulty-button { min-height: 34px; padding: 0 8px; border: 1px solid #45484c; border-radius: 7px; background: #222426; color: #aeb2b7; cursor: pointer; font: 700 8px var(--mono); letter-spacing: .3px; transition: border-color .15s, background .15s, color .15s; }
 .practice-mode-button:hover, .survival-difficulty-button:hover { border-color: #69717b; color: #f2f5f8; }
 .practice-mode-button.selected, .survival-difficulty-button.selected { border-color: #579de0; background: #254466; color: #f3f8ff; box-shadow: inset 0 0 0 1px #ffffff12; }

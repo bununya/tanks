@@ -315,7 +315,7 @@ function soccerApproachPoint(ballX, ballY, goalX, goalY, distance, laneOffset = 
   };
 }
 
-function createMaze(sizeName = 'classic', seed = Math.random() * 0xffffffff, playerCount = 2, objectiveMode = false, soccerMode = false, survivalMode = false, soulMode = false, soulTeamMode = false, ctfMode = false, payloadMode = false, heistMode = false, practiceDodge = false) {
+function createMaze(sizeName = 'classic', seed = Math.random() * 0xffffffff, playerCount = 2, objectiveMode = false, soccerMode = false, survivalMode = false, soulMode = false, soulTeamMode = false, ctfMode = false, payloadMode = false, heistMode = false, practiceOpenMap = false) {
   const openObjectiveMap = objectiveMode || soccerMode || payloadMode || heistMode;
   const baseDimensions = getMapDimensions(sizeName, payloadMode ? 8 : playerCount);
   const soulColumns = Math.ceil(Math.sqrt(Math.max(1, 2 * playerCount)));
@@ -487,43 +487,47 @@ function createMaze(sizeName = 'classic', seed = Math.random() * 0xffffffff, pla
   }
 
   if (openObjectiveMap && heistMode) {
-    // Join the mirrored maze quadrants through a tiny, fair central crossing
-    // while keeping the rest of the arena closed and maze-like.
-    const centerCol = Math.floor(cols / 2);
-    const centerRow = Math.floor(rows / 2);
-    const seamRows = rows % 2 === 0 ? [centerRow - 1, centerRow] : [centerRow];
-    const seamCols = cols % 2 === 0 ? [centerCol - 1, centerCol] : [centerCol];
-    for (const row of seamRows) {
-      const leftCol = centerCol - 1;
-      if (leftCol >= 0 && leftCol + 1 < cols) {
-        grid[row][leftCol].right = false;
-        grid[row][leftCol + 1].left = false;
-      }
-    }
-    for (const col of seamCols) {
-      const topRow = centerRow - 1;
-      if (topRow >= 0 && topRow + 1 < rows) {
-        grid[topRow][col].bottom = false;
-        grid[topRow + 1][col].top = false;
-      }
-    }
-    // Give each corner team a small shared spawn/jewel room, then keep every
-    // other route narrow so the bases still feel protected by the maze.
-    for (const base of [{ col: 1, row: 1 }, { col: cols - 3, row: rows - 3 }]) {
-      const right = Math.min(cols - 2, base.col + 1);
-      const bottom = Math.min(rows - 2, base.row + 1);
-      for (let row = base.row; row <= bottom; row += 1) {
-        if (base.col < right) {
-          grid[row][base.col].right = false;
-          grid[row][right].left = false;
-        }
-      }
-      for (let col = base.col; col <= right; col += 1) {
-        if (base.row < bottom) {
-          grid[base.row][col].bottom = false;
-          grid[bottom][col].top = false;
-        }
-      }
+    // The two bases are placed in opposite interior corners. Carve two
+    // independent perimeter routes between them so every Heist seed has
+    // multiple ways through the maze, even on the smallest arena.
+    const openAdjacent = (col, row, nextCol, nextRow) => {
+      if (nextCol > col) { grid[row][col].right = false; grid[nextRow][nextCol].left = false; }
+      else if (nextCol < col) { grid[row][col].left = false; grid[nextRow][nextCol].right = false; }
+      else if (nextRow > row) { grid[row][col].bottom = false; grid[nextRow][nextCol].top = false; }
+      else if (nextRow < row) { grid[row][col].top = false; grid[nextRow][nextCol].bottom = false; }
+    };
+    const openRow = (row, fromCol, toCol) => {
+      const step = Math.sign(toCol - fromCol);
+      for (let col = fromCol; col !== toCol; col += step) openAdjacent(col, row, col + step, row);
+    };
+    const openColumn = (col, fromRow, toRow) => {
+      const step = Math.sign(toRow - fromRow);
+      for (let row = fromRow; row !== toRow; row += step) openAdjacent(col, row, col, row + step);
+    };
+    const left = 1;
+    const right = cols - 2;
+    const top = 1;
+    const bottom = rows - 2;
+    openRow(top, left, right);
+    openColumn(right, top, bottom);
+    openColumn(left, top, bottom);
+    openRow(bottom, left, right);
+    // Odd dimensions leave a mirrored center stripe outside both quarter
+    // trees; connect that stripe to the perimeter routes as well.
+    if (cols % 2) openColumn(Math.floor(cols / 2), 0, rows - 1);
+    if (rows % 2) openRow(Math.floor(rows / 2), 0, cols - 1);
+
+    // Open a small 2x2 staging area at each base so a full team can spawn
+    // together without being boxed in.
+    for (const base of [{ col: left, row: top }, { col: right, row: bottom }]) {
+      const stepX = base.col === left ? 1 : -1;
+      const stepY = base.row === top ? 1 : -1;
+      const sideCol = base.col + stepX;
+      const sideRow = base.row + stepY;
+      openAdjacent(base.col, base.row, sideCol, base.row);
+      openAdjacent(base.col, base.row, base.col, sideRow);
+      openAdjacent(sideCol, base.row, sideCol, sideRow);
+      openAdjacent(base.col, sideRow, sideCol, sideRow);
     }
   }
 
@@ -726,9 +730,9 @@ function createMaze(sizeName = 'classic', seed = Math.random() * 0xffffffff, pla
     }
   }
 
-  if (practiceDodge) {
-    // Bullet Dodge is an open arena: the perimeter keeps players inside while
-    // incoming shots have clear travel lanes from every direction.
+  if (practiceOpenMap) {
+    // Practice arenas are open inside; only the outside border keeps players
+    // and incoming shots inside the map.
     for (let row = 0; row < rows; row += 1) {
       for (let col = 0; col < cols; col += 1) {
         const tile = grid[row][col];
@@ -1208,6 +1212,21 @@ function chooseSpawnCells(maze, count) {
   return chosen;
 }
 
+function practiceDodgeSpawnPoint(maze, playerIndex = 0, playerCount = 1) {
+  const spacing = maze.cell * .34;
+  const offsets = playerCount <= 1 ? [[0, 0]]
+    : playerCount === 2 ? [[-.2, 0], [.2, 0]]
+      : [[0, -.2], [-.2, .17], [.2, .17]];
+  const [offsetX, offsetY] = offsets[playerIndex] || [0, 0];
+  const x = maze.left + maze.width / 2 + spacing * offsetX;
+  const y = maze.top + maze.height / 2 + spacing * offsetY;
+  return {
+    x, y,
+    col: Math.max(1, Math.min(maze.cols - 2, Math.floor((x - maze.left) / maze.cell))),
+    row: Math.max(1, Math.min(maze.rows - 2, Math.floor((y - maze.top) / maze.cell)))
+  };
+}
+
 function chooseTeamSpawnCells(maze, humanCount, botCount) {
   const available = [];
   for (let row = 0; row < maze.rows; row += 1) {
@@ -1472,6 +1491,15 @@ function createTanks(maze, playerCount = 2, humanPlayerCount = playerCount, huma
       else if (options.survival) tankPalette = options.bluePaletteIndex;
     }
     const tank = makeTank(player, col, row, maze, tankPalette);
+    const practiceSpawn = options.practiceDodge
+      ? practiceDodgeSpawnPoint(maze, player, humanPlayerCount) : null;
+    if (practiceSpawn) {
+      tank.x = practiceSpawn.x;
+      tank.y = practiceSpawn.y;
+      tank.vx = 0;
+      tank.vy = 0;
+      tank.speed = 0;
+    }
     tank.ammo = Math.max(1, Math.floor(Number(options.magazineSize) || MAGAZINE_SIZE));
     if (options.soulMode) {
       const protection = Number(options.spawnProtectionSeconds);
@@ -1488,8 +1516,9 @@ function createTanks(maze, playerCount = 2, humanPlayerCount = playerCount, huma
       }));
       tank.angle = survivalFacingAngle(tank.x, tank.y, opponents);
     }
-    tank.spawnCell = { col, row };
-    tank.teamSpawnCell = { col: teamSpawnCol ?? col, row: teamSpawnRow ?? row };
+    tank.spawnCell = practiceSpawn ? { col: practiceSpawn.col, row: practiceSpawn.row } : { col, row };
+    tank.teamSpawnCell = practiceSpawn ? { col: practiceSpawn.col, row: practiceSpawn.row }
+      : { col: teamSpawnCol ?? col, row: teamSpawnRow ?? row };
     tank.isBot = player >= humanPlayerCount;
     if (options.survival) tank.teamId = player < humanPlayerCount ? 'human-team' : 'bot-team';
     if (options.teamMode) {
@@ -1802,7 +1831,7 @@ function drawTanksPreview(canvas, sizeName = 'classic', playerCount = 2, botCoun
   const totalPlayers = playerCount + botCount;
   const mazePlayers = options.survival ? playerCount + MAX_SURVIVAL_BOTS : totalPlayers;
   const seed = Number.isFinite(Number(options.mapSeed)) ? Number(options.mapSeed) : 0x54a91c3d;
-  const maze = createMaze(sizeName, seed, mazePlayers, Boolean(options.objectiveMode || options.soccerMode || options.payloadMode || options.heistMode), Boolean(options.soccerMode), Boolean(options.survival), Boolean(options.soulMode), Boolean(options.soulMode && options.teamMode && options.teamCount === 4), options.mode === 'ctf', Boolean(options.payloadMode), Boolean(options.heistMode), Boolean(options.practiceDodge));
+  const maze = createMaze(sizeName, seed, mazePlayers, Boolean(options.objectiveMode || options.soccerMode || options.payloadMode || options.heistMode), Boolean(options.soccerMode), Boolean(options.survival), Boolean(options.soulMode), Boolean(options.soulMode && options.teamMode && options.teamCount === 4), options.mode === 'ctf', Boolean(options.payloadMode), Boolean(options.heistMode), Boolean(options.practiceOpenMap || options.practiceDodge));
   drawBoard(ctx, maze);
   const largeMatchBlueBots = totalPlayers > 8 && !options.teamMode;
   const bluePaletteIndex = PALETTES.findIndex((palette) => palette.name === 'Blue');
@@ -2551,6 +2580,7 @@ function drawLaserAim(ctx, tank, maze) {
 function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, controlIds = ['wasd', 'arrows', 'mouse'], botCount = 0, humanColorIndices = [], gameOptions = {}) {
   const practiceMode = gameOptions.practice === true;
   const practiceDodge = practiceMode && gameOptions.practiceDodge === true;
+  const practiceOpenMap = practiceMode && gameOptions.practiceOpenMap === true;
   const survivalHardMode = gameOptions.survivalHardMode === true;
   let practiceDodgeRate = Math.max(1, Math.min(12, Math.round(Number(gameOptions.practiceDodgeRate) || 2)));
   let practiceDodgeSpawnTimer = 0;
@@ -2635,7 +2665,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   ));
   const controls = assignedControlIds.map((id) => CONTROL_PROFILES[id]);
   const initialMapSeed = Number.isFinite(Number(gameOptions.mapSeed)) ? Number(gameOptions.mapSeed) : Math.random() * 0xffffffff;
-  let maze = createMaze(sizeName, initialMapSeed, mapPlayerCount, objectiveMode || soccerMode, soccerMode, survivalMode, soulMode, soulMode && teamMode && teamCount === 4, gameOptions.mode === 'ctf', payloadMode, heistMode, practiceDodge);
+  let maze = createMaze(sizeName, initialMapSeed, mapPlayerCount, objectiveMode || soccerMode, soccerMode, survivalMode, soulMode, soulMode && teamMode && teamCount === 4, gameOptions.mode === 'ctf', payloadMode, heistMode, practiceOpenMap || practiceDodge);
   let payloadCart = payloadMode ? createPayloadState(maze) : null;
   const objectiveCenter = () => ({ x: maze.left + maze.width / 2, y: maze.top + maze.height / 2 });
   const soccerCenterY = () => maze.top + (Math.floor((maze.rows - 2) / 2) + 1) * maze.cell;
@@ -2740,6 +2770,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   root.dataset.mode = gameOptions.mode || 'battle';
   root.dataset.practice = String(practiceMode);
   root.dataset.practiceDodge = String(practiceDodge);
+  root.dataset.practiceOpenMap = String(practiceOpenMap);
   root.dataset.humanPlayers = String(humanPlayerCount);
   root.dataset.botCount = String(botCount);
   root.innerHTML = [
@@ -2795,7 +2826,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   const keys = new Set();
   let tanks = createTanks(maze, playerCount, humanPlayerCount, humanColorIndices,
     { survival: survivalMode, teamMode, teamSize, teamCount, teamPaletteIndices, objectiveMode, soccerMode, soulMode, payloadMode,
-      heistMode, magazineSize, practiceDodge, spawnProtectionSeconds,
+      heistMode, magazineSize, practiceDodge, practiceOpenMap, spawnProtectionSeconds,
       botPaletteIndex: largeMatchBlueBots ? bluePaletteIndex : regularBotPaletteIndex,
       largeMatchBlueBots, bluePaletteIndex }).map(applyMovementSettings);
   resetObjectiveState();
@@ -3784,7 +3815,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     heistFogCtx.setTransform(ratio, 0, 0, ratio, 0, 0);
     heistFogCtx.globalCompositeOperation = 'source-over';
     heistFogCtx.clearRect(0, 0, WIDTH, HEIGHT);
-    heistFogCtx.fillStyle = 'rgba(3,6,12,.955)';
+    heistFogCtx.fillStyle = '#03060c';
     heistFogCtx.fillRect(0, 0, WIDTH, HEIGHT);
     heistFogCtx.globalCompositeOperation = 'destination-out';
     const radius = maze.cell * 2.35;
@@ -3798,6 +3829,13 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     }
     heistFogCtx.globalCompositeOperation = 'source-over';
     ctx.drawImage(heistFogCanvas, 0, 0, WIDTH, HEIGHT);
+    ctx.save();
+    ctx.strokeStyle = 'rgba(136,177,210,.12)';
+    ctx.lineWidth = 1.5;
+    for (const tank of tanks.slice(0, humanPlayerCount)) {
+      ctx.beginPath(); ctx.arc(tank.x, tank.y, radius, 0, TAU); ctx.stroke();
+    }
+    ctx.restore();
   }
 
   function saveSurvivalRecord() {
@@ -3831,7 +3869,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     teamAttackOrders.clear();
     tanks = createTanks(maze, playerCount, humanPlayerCount, humanColorIndices,
       { survival: survivalMode, teamMode, teamSize, teamCount, teamPaletteIndices, objectiveMode, soccerMode, soulMode, payloadMode,
-        heistMode, magazineSize, practiceDodge, spawnProtectionSeconds,
+      heistMode, magazineSize, practiceDodge, practiceOpenMap, spawnProtectionSeconds,
         botPaletteIndex: playerCount > 8 && !teamMode ? bluePaletteIndex : regularBotPaletteIndex,
         largeMatchBlueBots: playerCount > 8 && !teamMode, bluePaletteIndex }).map(applyMovementSettings);
     if (survivalMode && survivalHardMode && !practiceMode) {
@@ -3900,10 +3938,10 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       botCount = practiceMode ? 0 : survivalBotsForWave(survivalWave, humanPlayerCount, survivalHardMode);
       playerCount = humanPlayerCount + botCount;
       paletteIndices = resolvePaletteIndices(playerCount, humanPlayerCount, humanColorIndices);
-      maze = createMaze(sizeName, Math.random() * 0xffffffff, mapPlayerCount, objectiveMode, false, survivalMode, soulMode, false, false, false, heistMode, practiceDodge);
+      maze = createMaze(sizeName, Math.random() * 0xffffffff, mapPlayerCount, objectiveMode, false, survivalMode, soulMode, false, false, false, heistMode, practiceOpenMap || practiceDodge);
       scores = [0];
     } else {
-      maze = createMaze(sizeName, Math.random() * 0xffffffff, playerCount, objectiveMode || soccerMode, soccerMode, survivalMode, soulMode, soulMode && teamMode && teamCount === 4, gameOptions.mode === 'ctf', payloadMode, heistMode, practiceDodge);
+      maze = createMaze(sizeName, Math.random() * 0xffffffff, playerCount, objectiveMode || soccerMode, soccerMode, survivalMode, soulMode, soulMode && teamMode && teamCount === 4, gameOptions.mode === 'ctf', payloadMode, heistMode, practiceOpenMap || practiceDodge);
       if (payloadMode) payloadCart = createPayloadState(maze);
       scores = Array(teamMode ? teamCount : playerCount).fill(0);
       mapWinsOnLayout = 0;
@@ -3918,6 +3956,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     updateMatchClock();
     updateScore();
     beginRound();
+    if (practiceOpenMap) spawnPracticeTarget({ silent: true });
     canvas.focus({ preventScroll: true });
   }
 
@@ -3932,17 +3971,24 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         other.y - (maze.top + (spawn.row + .5) * maze.cell)) > maze.cell * .72));
     const choices = openSpawns.length ? openSpawns : teamSpawns;
     const soccerSpawn = soccerMode ? choices[Math.floor(Math.random() * choices.length)] : null;
-    const cell = soccerSpawn || previous.spawnCell;
+    const practiceSpawn = practiceDodge ? practiceDodgeSpawnPoint(maze, index, humanPlayerCount) : null;
+    const cell = soccerSpawn || practiceSpawn || previous.spawnCell;
     const replacement = applyMovementSettings(makeTank(index, cell.col, cell.row, maze, previous.paletteIndex));
+    if (practiceSpawn) {
+      replacement.x = practiceSpawn.x;
+      replacement.y = practiceSpawn.y;
+      bullets = [];
+      practiceDodgeSpawnTimer = .55;
+    }
     replacement.isBot = previous.isBot;
     replacement.practiceDummy = Boolean(previous.practiceDummy);
     replacement.bot = replacement.isBot && !replacement.practiceDummy ? createBotBrain() : null;
     replacement.teamId = previous.teamId;
     replacement.teamIndex = previous.teamIndex;
-    replacement.spawnCell = { col: cell.col, row: cell.row };
+    replacement.spawnCell = { col: practiceSpawn?.col ?? cell.col, row: practiceSpawn?.row ?? cell.row };
     replacement.teamSpawnCell = soccerMode
       ? { col: soccerSpawn.teamSpawnCol, row: soccerSpawn.teamSpawnRow }
-      : { ...previous.teamSpawnCell };
+      : practiceSpawn ? { col: practiceSpawn.col, row: practiceSpawn.row } : { ...previous.teamSpawnCell };
     replacement.spawnProtection = spawnProtectionSeconds;
     replacement.ammo = magazineSize;
     const center = objectiveCenter();
@@ -4184,7 +4230,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       || candidates[0] || null;
   }
 
-  function spawnPracticeTarget() {
+  function spawnPracticeTarget({ silent = false } = {}) {
     if (!practiceMode) return false;
     const targets = tanks.filter((tank) => tank.practiceDummy).length;
     if (targets >= MAX_PRACTICE_TARGETS) {
@@ -4225,7 +4271,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       }
     }
     updatePracticeTargetCount();
-    showPracticeStatus('Stationary target added.');
+    if (!silent) showPracticeStatus('Stationary target added.');
     return true;
   }
 
@@ -6079,6 +6125,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   $('.tanks-practice-clear-targets')?.addEventListener('click', onPracticeClearClick);
   practicePlayerSelect?.addEventListener('change', onPracticePlayerChange);
   practiceDodgeSlider?.addEventListener('input', onPracticeDodgeRateChange);
+  if (practiceOpenMap) spawnPracticeTarget({ silent: true });
   updatePracticeTargetCount();
   window.addEventListener('keydown', trapDialogTab, true);
   window.addEventListener('keydown', onKeyDown);

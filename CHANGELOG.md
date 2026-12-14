@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.4.7
+
+- Added Open Map to Practice: a wall-free arena with one stationary, non-firing target that respawns after being destroyed.
+- Carved two independent, guaranteed routes between the Heist bases and opened the actual spawn rooms at both ends.
+- Made Heist fog fully opaque outside the player’s vision so unseen tanks, jewels, and maze tiles cannot show through.
+- Centered Bullet Dodge spawns, kept its arena open inside the outside border, and clear incoming bullets on respawn with a brief hazard-free moment.
+
 ## 2.4.6
 
 - Added Heist, a two-team gem retrieval mode with Solo, Duos, Trios, and Squad formats, corner bases, jewel capture scoring, and automatic bot fill.

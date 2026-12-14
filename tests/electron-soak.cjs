@@ -127,13 +127,8 @@ async function startMode(mode) {
       forcedColors: matchMedia('(forced-colors: active)').matches,
       active: document.activeElement === canvas, tabIndex: canvas.tabIndex, rules };
   })()`);
-  if (process.platform === 'win32') {
-    assert.ok(canvasFocusCue.rules.some(rule => rule.selector === '.tanks-canvas:focus' && rule.css.includes('1px')),
-      `${mode}: app stylesheet configures its canvas focus cue while Windows keeps its native focus indicator (${JSON.stringify(canvasFocusCue)})`);
-  } else {
-    assert.equal(canvasFocusCue.width, '1px',
-      `${mode}: focused gameplay canvas keeps a subtle focus cue around the arena (${JSON.stringify(canvasFocusCue)})`);
-  }
+  assert.ok(canvasFocusCue.rules.some(rule => rule.selector === '.tanks-canvas:focus' && rule.css.includes('1px')),
+    `${mode}: app stylesheet configures its subtle canvas focus cue (${JSON.stringify(canvasFocusCue)})`);
   const renderScale = await evaluate(`({
     ratio: Number(document.querySelector('.tanks-canvas').dataset.pixelRatio),
     width: document.querySelector('.tanks-canvas').width,
@@ -168,6 +163,19 @@ async function startMode(mode) {
       'solo Heist starts with the selected single local player');
     assert.equal(await evaluate("document.querySelector('.tanks-game').dataset.botCount"), '1',
       'solo Heist fills the opposing slot with a bot');
+    const hiddenBasePixel = await evaluate(`(() => {
+      const canvas = document.querySelector('.tanks-canvas');
+      const ratio = Number(canvas.dataset.pixelRatio) || 1;
+      const snapshot = window.tanksCollection.getRuntimeSnapshot();
+      const human = snapshot.tanks.find(tank => tank.player === 0);
+      const enemyBase = snapshot.flags.find(flag => flag.teamIndex !== human.teamIndex);
+      const pixel = canvas.getContext('2d').getImageData(Math.round(enemyBase.homeX * ratio),
+        Math.round(enemyBase.homeY * ratio), 1, 1).data;
+      return { color: Array.from(pixel), distance: Math.hypot(human.x - enemyBase.homeX, human.y - enemyBase.homeY) };
+    })()`);
+    assert.ok(hiddenBasePixel.distance > 400, 'the opposing jewel base begins outside local vision');
+    assert.deepEqual(hiddenBasePixel.color, [3, 6, 12, 255],
+      'unseen Heist terrain and the jewel base are fully covered by opaque fog');
   }
   if (mode === 'payload') {
     assert.equal(await evaluate("document.querySelectorAll('.tanks-player').length"), 2,
@@ -499,11 +507,16 @@ app.whenReady().then(async () => {
       document.querySelector('[data-count="1"]').click();
       document.getElementById('startButton').click();
     `);
-    assert.equal(await evaluate("document.querySelectorAll('#practiceModeOptions [data-practice-mode]').length"), 1,
-      'Bullet Dodge is the only current Practice scenario');
+    assert.equal(await evaluate("document.querySelectorAll('#practiceModeOptions [data-practice-mode]').length"), 2,
+      'Practice currently offers Bullet Dodge and Open Map');
     assert.equal(await evaluate("document.querySelector('#practiceModeOptions [data-practice-mode]').dataset.practiceMode"), 'dodge',
       'Practice selects Bullet Dodge by default');
     await waitFor("document.querySelector('.tanks-game[data-practice=\"true\"]')");
+    const centeredTank = await evaluate(`(() => {
+      const tank = window.tanksCollection.getRuntimeSnapshot().tanks[0];
+      return Math.hypot(tank.x - 600, tank.y - 300);
+    })()`);
+    assert.ok(centeredTank <= 1, `Bullet Dodge starts at the arena center (${centeredTank}px from center)`);
     assert.equal(await evaluate("document.querySelector('.tanks-game').dataset.botCount"), '0',
       'Practice starts without bots');
     await evaluate("window.dispatchEvent(new Event('focus'))");
@@ -593,6 +606,33 @@ app.whenReady().then(async () => {
     await waitFor("window.tanksCollection.getRuntimeSnapshot().bulletCount > 0", 6000);
     assert.equal(await evaluate("document.querySelector('.tanks-practice-dodge-control').classList.contains('is-hidden')"), false,
       'Bullet Dodge exposes the in-game spawn-rate control');
+    await evaluate("document.getElementById('otherBack').click()");
+    await waitFor("document.getElementById('otherGameScreen').classList.contains('is-hidden')");
+
+    await evaluate(`
+      document.querySelector('[data-game="practice"]').click();
+      document.querySelector('[data-practice-mode="open"]').click();
+      document.getElementById('startButton').click();
+    `);
+    await waitFor("document.querySelector('.tanks-game[data-practice-open-map=\"true\"]')");
+    await waitFor("window.tanksCollection.getRuntimeSnapshot().roundCountdown <= 0", 5000);
+    const openPracticeStart = await evaluate(`(() => {
+      const snapshot = window.tanksCollection.getRuntimeSnapshot();
+      const target = snapshot.tanks.find(tank => tank.practiceDummy);
+      return { targetExists: Boolean(target), targetIsBot: Boolean(target?.isBot),
+        targetX: target?.x, targetY: target?.y, bulletCount: snapshot.bulletCount };
+    })()`);
+    assert.equal(openPracticeStart.targetExists, true, 'Open Map starts with a stationary practice target');
+    assert.equal(openPracticeStart.targetIsBot, true, 'Open Map target is identified as a bot');
+    assert.equal(openPracticeStart.bulletCount, 0, 'Open Map does not spawn incoming hazard shots');
+    await pause(650);
+    const openPracticeIdle = await evaluate(`(() => {
+      const snapshot = window.tanksCollection.getRuntimeSnapshot();
+      const target = snapshot.tanks.find(tank => tank.practiceDummy);
+      return { targetX: target?.x, targetY: target?.y, bulletCount: snapshot.bulletCount };
+    })()`);
+    assert.deepEqual(openPracticeIdle, { targetX: openPracticeStart.targetX, targetY: openPracticeStart.targetY, bulletCount: 0 },
+      'Open Map target stays still and never fires');
     await evaluate("document.getElementById('otherBack').click()");
     await waitFor("document.getElementById('otherGameScreen').classList.contains('is-hidden')");
 

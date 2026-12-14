@@ -12,7 +12,7 @@ const modeNames = {
   heist: 'HEIST',
   practice: 'PRACTICE'
 };
-const practiceModeNames = { dodge: 'BULLET DODGE' };
+const practiceModeNames = { dodge: 'BULLET DODGE', open: 'OPEN MAP' };
 const teamCount = 4;
 let selectedTanksMode = 'battle';
 let selectedPracticeMode = 'dodge';
@@ -139,7 +139,7 @@ function toggleSound() {
 }
 
 function setupGameMode() {
-  return selectedTanksMode === 'practice' ? selectedPracticeMode === 'dodge' ? 'battle' : selectedPracticeMode : selectedTanksMode;
+  return selectedTanksMode === 'practice' ? 'battle' : selectedTanksMode;
 }
 
 function isObjectiveMode() {
@@ -222,9 +222,12 @@ function drawTanksSetupPreview() {
   const teamSize = currentTeamSize();
   const survival = mode === 'survival';
   drawTanksPreview($('tanksPreviewCanvas'), 'tiny', selectedTanksPlayerCount,
-    selectedTanksMode === 'practice' ? 0 : survival ? Math.max(2, selectedTanksPlayerCount) : selectedBotCount, selectedTankColors,
+    selectedTanksMode === 'practice' ? selectedPracticeMode === 'open' ? 1 : 0
+      : survival ? Math.max(2, selectedTanksPlayerCount) : selectedBotCount, selectedTankColors,
     { mode, survival, objectiveMode: mode === 'hill' || mode === 'ctf' || mode === 'payload' || mode === 'heist',
-      payloadMode: mode === 'payload', heistMode: mode === 'heist', practiceDodge: selectedTanksMode === 'practice', soulMode: mode === 'soul',
+      payloadMode: mode === 'payload', heistMode: mode === 'heist',
+      practiceDodge: selectedTanksMode === 'practice' && selectedPracticeMode === 'dodge',
+      practiceOpenMap: selectedTanksMode === 'practice', soulMode: mode === 'soul',
       teamMode: teamSize > 0, teamSize: teamSize || 1, teamCount: currentTeamCount(), mapSeed: previewMapSeed,
       practice: selectedTanksMode === 'practice' });
   $('previewModeLabel').textContent = selectedTanksMode === 'practice'
@@ -252,7 +255,7 @@ function modeCopy() {
     eyebrow: `PRACTICE · ${practiceModeNames[selectedPracticeMode]}`,
     description: selectedPracticeMode === 'dodge'
       ? 'Dodge incoming fire. Adjust the shot rate to set the pace.'
-      : 'Free play. Grant power-ups and add stationary targets anytime.'
+      : 'Free play against a stationary target bot that never shoots.'
   };
   if (mode === 'survival') return {
     eyebrow: 'SURVIVAL',
@@ -578,9 +581,10 @@ function startCurrent() {
   soundManager.unlock();
   const practice = selectedTanksMode === 'practice';
   const mode = setupGameMode();
-  const practiceDodge = practice;
+  const practiceDodge = practice && selectedPracticeMode === 'dodge';
+  const practiceOpenMap = practice && selectedPracticeMode === 'open';
   const teamSize = currentTeamSize();
-  const requestedMode = `${selectedTanksMode}-${mode}-${teamSize || 'ffa'}-${survivalDifficulty}-${practiceDodgeRate}`;
+  const requestedMode = `${selectedTanksMode}-${mode}-${selectedPracticeMode}-${teamSize || 'ffa'}-${survivalDifficulty}-${practiceDodgeRate}`;
   if (activeMode === requestedMode && activeGame) return true;
   activeGame?.destroy?.();
   activeMode = requestedMode;
@@ -599,7 +603,7 @@ function startCurrent() {
   const fullscreenTransitionUntil = Date.now() + 2600;
   activeGame = startTanksGame($('otherGameMount'), 'tiny', selectedTanksPlayerCount,
     selectedControlIds, selectedBotCount, selectedTankColors,
-    { mode, practice, practiceDodge, practiceDodgeRate, survivalHardMode: survivalDifficulty === 'hard',
+    { mode, practice, practiceDodge, practiceOpenMap, practiceDodgeRate, survivalHardMode: survivalDifficulty === 'hard',
       teamSize, teamCount: currentTeamCount(), matchDurationSeconds: objectiveMatchDuration,
       targetWins: battleRoundsToWin,
       mapSeed: previewMapSeed,
