@@ -27,7 +27,7 @@ async function waitFor(script, timeoutMs = 5000) {
 }
 
 async function startMode(mode) {
-  await evaluate(`document.querySelector('[data-game="${mode}"]').click(); document.querySelector('[data-count="${mode === 'ctf' ? 1 : 2}"]').click()`);
+  await evaluate(`document.querySelector('[data-game="${mode}"]').click(); document.querySelector('[data-count="${mode === 'ctf' || mode === 'heist' ? 1 : 2}"]').click()`);
   await evaluate(`document.getElementById('startButton').click()`);
   await waitFor("document.querySelector('.tanks-canvas') && !document.getElementById('otherGameScreen').classList.contains('is-hidden')");
   if (mode === 'survival') {
