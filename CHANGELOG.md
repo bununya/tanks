@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.4.11
+
+- Restored Heist's original Survival-scale map dimensions while keeping its randomized, widely spaced bases.
+
 ## 2.4.10
 
 - Moved the Practice tools button into the top action bar beside Pause and Restart, renamed it Settings, and matched the existing toolbar style.

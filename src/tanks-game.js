@@ -19,7 +19,6 @@ const LASER_SPEED = 1800;
 const ROCKET_TURN_RATE = 2.4;
 const MAX_BOTS = 24;
 const MAX_SURVIVAL_BOTS = 24;
-const HEIST_MAP_SCALE = 1.3;
 const MAX_PRACTICE_TARGETS = 12;
 const DUO_TEAM_COUNT = 4;
 const TRIO_TEAM_COUNT = 4;
@@ -320,8 +319,7 @@ function soccerApproachPoint(ballX, ballY, goalX, goalY, distance, laneOffset = 
 function createMaze(sizeName = 'classic', seed = Math.random() * 0xffffffff, playerCount = 2, objectiveMode = false, soccerMode = false, survivalMode = false, soulMode = false, soulTeamMode = false, ctfMode = false, payloadMode = false, heistMode = false, practiceOpenMap = false) {
   const openObjectiveMap = objectiveMode || soccerMode || payloadMode || heistMode;
   const survivalDimensions = getMapDimensions(sizeName, Math.max(MAX_SURVIVAL_BOTS + 1, playerCount));
-  const baseDimensions = heistMode
-    ? { cols: Math.ceil(survivalDimensions.cols * HEIST_MAP_SCALE), rows: Math.ceil(survivalDimensions.rows * HEIST_MAP_SCALE) }
+  const baseDimensions = heistMode ? survivalDimensions
     : payloadMode ? getMapDimensions(sizeName, 8) : getMapDimensions(sizeName, playerCount);
   const soulColumns = Math.ceil(Math.sqrt(Math.max(1, 2 * playerCount)));
   const soulRows = Math.ceil(playerCount / soulColumns);

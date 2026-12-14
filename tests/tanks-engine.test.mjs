@@ -5,7 +5,7 @@ import test from 'node:test';
 let source = await readFile(new URL('../src/tanks-game.js', import.meta.url), 'utf8');
 source = source.replace('export const PALETTES =', 'const PALETTES =');
 source = source.replace(/\nexport \{[^}]+\};\s*$/, '');
-source += '\nexport { createMaze, getMapDimensions, MAP_SIZES, HEIST_MAP_SCALE, HEIST_MAGAZINE_SIZE, findMazeCellPath, getMazeRouteField, findWallHit, findBankShotAngle, traceLaserPath, laserPathLength, chooseGroupedTeamSpawnCells, chooseHeistSpawnCells, choosePayloadSpawnCells, payloadCaptureState, payloadSpeedForPlayers, payloadProgressForTeam, payloadTrackGeometry, payloadPointAtDistance, hillBoundsForCell, flagDefenderPatrolPoint, maxLocalPlayersForTeams, requiredTeamBotCount, powerupSpawnRate, speedBoostScale, chooseSoccerSpawnCells, soulSpawnPockets, soulTeamSpawnPockets, chooseSoulSpawnCells, chooseSoulTeamSpawnCells, tankMaxSpeed, resultEntriesForMatch, resultDisplayName, resultWinnerLabel, playerResultCardScore, awardTeamPoints, shotTimingFor, survivalBotsForWave, survivalFacingAngle, SOLO_SHOOT_KEY_CODES, rocketBlastVictims, markRocketDestroyed, rocketAimPoint, ROCKET_TURN_RATE, protectSoccerBotKickX, soccerApproachPoint, soccerBotRole, advanceSoccerSpin, soccerSurfacePoint, botPowerupPriority, objectiveBotAimScale, BOT_TUNING };\n';
+source += '\nexport { createMaze, getMapDimensions, MAP_SIZES, HEIST_MAGAZINE_SIZE, findMazeCellPath, getMazeRouteField, findWallHit, findBankShotAngle, traceLaserPath, laserPathLength, chooseGroupedTeamSpawnCells, chooseHeistSpawnCells, choosePayloadSpawnCells, payloadCaptureState, payloadSpeedForPlayers, payloadProgressForTeam, payloadTrackGeometry, payloadPointAtDistance, hillBoundsForCell, flagDefenderPatrolPoint, maxLocalPlayersForTeams, requiredTeamBotCount, powerupSpawnRate, speedBoostScale, chooseSoccerSpawnCells, soulSpawnPockets, soulTeamSpawnPockets, chooseSoulSpawnCells, chooseSoulTeamSpawnCells, tankMaxSpeed, resultEntriesForMatch, resultDisplayName, resultWinnerLabel, playerResultCardScore, awardTeamPoints, shotTimingFor, survivalBotsForWave, survivalFacingAngle, SOLO_SHOOT_KEY_CODES, rocketBlastVictims, markRocketDestroyed, rocketAimPoint, ROCKET_TURN_RATE, protectSoccerBotKickX, soccerApproachPoint, soccerBotRole, advanceSoccerSpin, soccerSurfacePoint, botPowerupPriority, objectiveBotAimScale, BOT_TUNING };\n';
 const engineUrl = `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
 const engine = await import(engineUrl);
 
@@ -113,12 +113,12 @@ test('Heist keeps two distinct routes between its randomized jewel bases', () =>
   assert.ok(signatures.size >= 8, `base positions vary between matches (${signatures.size} layouts)`);
 });
 
-test('Heist is larger than Survival, spaces bases, and supports touch banking with three-shot magazines', () => {
+test('Heist matches Survival size, spaces bases, and supports touch banking with three-shot magazines', () => {
   for (let seed = 1; seed <= 20; seed += 1) {
     const maze = engine.createMaze('tiny', seed * 313, 2, true, false, false, false, false, false, false, true);
     const survivalSize = engine.getMapDimensions('tiny', 25);
-    assert.equal(maze.cols, Math.ceil(survivalSize.cols * engine.HEIST_MAP_SCALE), 'Heist has extra room beyond Survival width');
-    assert.equal(maze.rows, Math.ceil(survivalSize.rows * engine.HEIST_MAP_SCALE), 'Heist has extra room beyond Survival height');
+    assert.equal(maze.cols, survivalSize.cols, 'Heist uses Survival-scale width');
+    assert.equal(maze.rows, survivalSize.rows, 'Heist uses Survival-scale height');
     const spawns = engine.chooseHeistSpawnCells(maze, 2, 4);
     assert.equal(spawns.length, 8, 'each four-player team has four base spawn cells');
     for (const base of maze.heistBases) {
