@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.4.9
+
+- Enlarged Heist to 130% of Survival's maximum grid dimensions, adding substantially more maze to explore.
+- Increased the minimum distance between randomized Heist bases to 70% of the map's corner-to-corner span.
+
 ## 2.4.8
 
 - Expanded Heist to the Survival-sized arena and randomized both team bases along distant perimeter routes each match.

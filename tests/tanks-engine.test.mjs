@@ -5,7 +5,7 @@ import test from 'node:test';
 let source = await readFile(new URL('../src/tanks-game.js', import.meta.url), 'utf8');
 source = source.replace('export const PALETTES =', 'const PALETTES =');
 source = source.replace(/\nexport \{[^}]+\};\s*$/, '');
-source += '\nexport { createMaze, getMapDimensions, MAP_SIZES, HEIST_MAGAZINE_SIZE, findMazeCellPath, getMazeRouteField, findWallHit, findBankShotAngle, traceLaserPath, laserPathLength, chooseGroupedTeamSpawnCells, chooseHeistSpawnCells, choosePayloadSpawnCells, payloadCaptureState, payloadSpeedForPlayers, payloadProgressForTeam, payloadTrackGeometry, payloadPointAtDistance, hillBoundsForCell, flagDefenderPatrolPoint, maxLocalPlayersForTeams, requiredTeamBotCount, powerupSpawnRate, speedBoostScale, chooseSoccerSpawnCells, soulSpawnPockets, soulTeamSpawnPockets, chooseSoulSpawnCells, chooseSoulTeamSpawnCells, tankMaxSpeed, resultEntriesForMatch, resultDisplayName, resultWinnerLabel, playerResultCardScore, awardTeamPoints, shotTimingFor, survivalBotsForWave, survivalFacingAngle, SOLO_SHOOT_KEY_CODES, rocketBlastVictims, markRocketDestroyed, rocketAimPoint, ROCKET_TURN_RATE, protectSoccerBotKickX, soccerApproachPoint, soccerBotRole, advanceSoccerSpin, soccerSurfacePoint, botPowerupPriority, objectiveBotAimScale, BOT_TUNING };\n';
+source += '\nexport { createMaze, getMapDimensions, MAP_SIZES, HEIST_MAP_SCALE, HEIST_MAGAZINE_SIZE, findMazeCellPath, getMazeRouteField, findWallHit, findBankShotAngle, traceLaserPath, laserPathLength, chooseGroupedTeamSpawnCells, chooseHeistSpawnCells, choosePayloadSpawnCells, payloadCaptureState, payloadSpeedForPlayers, payloadProgressForTeam, payloadTrackGeometry, payloadPointAtDistance, hillBoundsForCell, flagDefenderPatrolPoint, maxLocalPlayersForTeams, requiredTeamBotCount, powerupSpawnRate, speedBoostScale, chooseSoccerSpawnCells, soulSpawnPockets, soulTeamSpawnPockets, chooseSoulSpawnCells, chooseSoulTeamSpawnCells, tankMaxSpeed, resultEntriesForMatch, resultDisplayName, resultWinnerLabel, playerResultCardScore, awardTeamPoints, shotTimingFor, survivalBotsForWave, survivalFacingAngle, SOLO_SHOOT_KEY_CODES, rocketBlastVictims, markRocketDestroyed, rocketAimPoint, ROCKET_TURN_RATE, protectSoccerBotKickX, soccerApproachPoint, soccerBotRole, advanceSoccerSpin, soccerSurfacePoint, botPowerupPriority, objectiveBotAimScale, BOT_TUNING };\n';
 const engineUrl = `data:text/javascript;base64,${Buffer.from(source).toString('base64')}`;
 const engine = await import(engineUrl);
 
@@ -106,19 +106,19 @@ test('Heist keeps two distinct routes between its randomized jewel bases', () =>
     assert.equal(routeEdges(firstRoute).some((edge) => routeEdges(secondRoute).includes(edge)), false,
       `the two routes do not share maze passages for seed ${seed}`);
     const distance = Math.hypot(firstBase.col - secondBase.col, firstBase.row - secondBase.row);
-    assert.ok(distance >= Math.hypot(right - left, bottom - top) * .62,
+    assert.ok(distance >= Math.hypot(right - left, bottom - top) * .7,
       `bases are far apart for seed ${seed} (${distance} cells)`);
     signatures.add(`${firstBase.col},${firstBase.row}:${secondBase.col},${secondBase.row}`);
   }
   assert.ok(signatures.size >= 8, `base positions vary between matches (${signatures.size} layouts)`);
 });
 
-test('Heist uses Survival-scale maps, team-sized base spawns, touch banking, and three-shot magazines', () => {
+test('Heist is larger than Survival, spaces bases, and supports touch banking with three-shot magazines', () => {
   for (let seed = 1; seed <= 20; seed += 1) {
     const maze = engine.createMaze('tiny', seed * 313, 2, true, false, false, false, false, false, false, true);
     const survivalSize = engine.getMapDimensions('tiny', 25);
-    assert.equal(maze.cols, survivalSize.cols, 'Heist uses Survival-scale width');
-    assert.equal(maze.rows, survivalSize.rows, 'Heist uses Survival-scale height');
+    assert.equal(maze.cols, Math.ceil(survivalSize.cols * engine.HEIST_MAP_SCALE), 'Heist has extra room beyond Survival width');
+    assert.equal(maze.rows, Math.ceil(survivalSize.rows * engine.HEIST_MAP_SCALE), 'Heist has extra room beyond Survival height');
     const spawns = engine.chooseHeistSpawnCells(maze, 2, 4);
     assert.equal(spawns.length, 8, 'each four-player team has four base spawn cells');
     for (const base of maze.heistBases) {
@@ -126,6 +126,10 @@ test('Heist uses Survival-scale maps, team-sized base spawns, touch banking, and
       assert.equal(teamSpawns.length, 4);
       assert.ok(teamSpawns.every((spawn) => spawn.teamSpawnCol === base.col && spawn.teamSpawnRow === base.row));
     }
+    const [first, second] = maze.heistBases;
+    assert.ok(Math.hypot(first.col - second.col, first.row - second.row)
+      >= Math.hypot(maze.cols - 3, maze.rows - 3) * .7,
+    'the randomized bases remain far apart on the expanded map');
   }
   assert.equal(engine.HEIST_MAGAZINE_SIZE, 3, 'Heist tanks fire three rounds before reloading');
   assert.equal(engine.heistCanBankAtBase(1, 0, 100, 100, 10, 100, 100, 36), true,
