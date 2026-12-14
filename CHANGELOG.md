@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.4.6
+
+- Added Heist, a two-team gem retrieval mode with Solo, Duos, Trios, and Squad formats, corner bases, jewel capture scoring, and automatic bot fill.
+- Added a dark, short-range vision field for Heist and limited bot enemy awareness to nearby opponents they can see.
+- Built Heist maps as denser mirrored mazes with a small shared base room for each team and a narrow central connection; squads get a dedicated defending bot.
+- Set Heist tanks to two shots per magazine with a four-second reload and added a team alert when a jewel is taken.
+- Made Bullet Dodge the only current Practice scenario, opened its arena except for the outside border, and moved incoming bullet spawns farther from players.
+- Changed Play buttons to a neutral gray style and kept Practice as the final mode tab.
+
 ## 2.4.5
 
 - Improved non-Survival bot combat: faster decisions, more accurate lead aiming, more frequent and longer-range sprays, and more consistent firing.

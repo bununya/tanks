@@ -393,7 +393,7 @@ test('bots use the fixed hard-mode reaction, aim, and firing settings', () => {
 
 test('objective-mode bots use slightly tighter aim without changing Battle aim', () => {
   assert.equal(engine.objectiveBotAimScale('battle'), 1);
-  for (const mode of ['ctf', 'payload', 'soul']) assert.equal(engine.objectiveBotAimScale(mode), .9);
+  for (const mode of ['ctf', 'heist', 'payload', 'soul']) assert.equal(engine.objectiveBotAimScale(mode), .9);
 });
 
 test('bots prefer useful powerups and deprioritize duplicates and rapid fire', () => {

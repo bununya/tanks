@@ -113,8 +113,8 @@ async function startMode(mode) {
     play: getComputedStyle(document.getElementById('startButton')).backgroundImage,
     tab: getComputedStyle(document.querySelector('.game-mode-tab.selected')).backgroundImage
   }))()`);
-  assert.match(actionStyle.play, /rgb\(131, 185, 147\)/,
-    `${mode}: Play action uses the requested soft green`);
+  assert.match(actionStyle.play, /rgb\(74, 76, 80\)/,
+    `${mode}: Play action uses the requested neutral gray`);
   assert.match(actionStyle.tab, /rgb\(48, 75, 100\)/,
     `${mode}: selected mode retains the blue interface tint`);
   const canvasFocusCue = await evaluate(`(() => {
@@ -150,7 +150,7 @@ async function startMode(mode) {
   await evaluate("document.querySelector('.tanks-canvas').dispatchEvent(new MouseEvent('click', { bubbles: true }))");
   assert.equal(await evaluate("localStorage.getItem('tanks.setup.preferences.v1')"), null,
     `${mode}: gameplay clicks do not write setup preferences`);
-  const shouldShowTimer = ['hill', 'ctf', 'soul'].includes(mode);
+  const shouldShowTimer = ['hill', 'ctf', 'heist', 'soul'].includes(mode);
   assert.equal(await evaluate("document.getElementById('otherGameClock').hidden"), !shouldShowTimer,
     `${mode}: timer is shown below the game name only when the mode has a time limit`);
   if (shouldShowTimer) {
@@ -162,6 +162,12 @@ async function startMode(mode) {
       'Flag Capture Solo starts with the selected single local player');
     assert.equal(await evaluate("document.querySelector('.tanks-game').dataset.botCount"), '1',
       'Flag Capture fills the opposing solo slot with a bot');
+  }
+  if (mode === 'heist') {
+    assert.equal(await evaluate("document.querySelector('.tanks-game').dataset.humanPlayers"), '1',
+      'solo Heist starts with the selected single local player');
+    assert.equal(await evaluate("document.querySelector('.tanks-game').dataset.botCount"), '1',
+      'solo Heist fills the opposing slot with a bot');
   }
   if (mode === 'payload') {
     assert.equal(await evaluate("document.querySelectorAll('.tanks-player').length"), 2,
@@ -398,12 +404,12 @@ app.whenReady().then(async () => {
     assert.equal(await evaluate("document.querySelector('.setup-bar').getBoundingClientRect().height >= 100"), true,
       'mode buttons move to a roomy second row in narrower windows');
     assert.equal(await evaluate("document.getElementById('gameModeMenu').scrollWidth <= document.getElementById('gameModeMenu').clientWidth"), true,
-      'all seven mode buttons fit across the second row at the app minimum width');
+      'all eight mode buttons fit across the second row at the app minimum width');
     await evaluate("document.querySelector('[data-game=\"survival\"]').click()");
     await pause(50);
     const minimumWindowLayouts = await evaluate(`(async () => {
       const layouts = [];
-      for (const mode of ['battle', 'survival', 'hill', 'ctf', 'soul', 'payload', 'practice']) {
+      for (const mode of ['battle', 'survival', 'hill', 'ctf', 'soul', 'payload', 'heist', 'practice']) {
         const fields = document.querySelector('#tanksSettings .setup-fields');
         fields.scrollTop = 48;
         document.querySelector('[data-game="' + mode + '"]').click();
@@ -470,7 +476,7 @@ app.whenReady().then(async () => {
     assert.equal(await evaluate("document.getElementById('payloadSpeed').value"), '100', 'reset restores default Payload speed');
     assert.equal(await evaluate("document.getElementById('soulWeight').value"), '5', 'reset restores default Soul weight');
 
-    for (const mode of ['battle', 'survival', 'hill', 'ctf', 'soul', 'payload']) await startMode(mode);
+    for (const mode of ['battle', 'survival', 'hill', 'ctf', 'soul', 'payload', 'heist']) await startMode(mode);
 
     for (const [players, expectedBots] of [[1, 4], [2, 4], [3, 6]]) {
       await evaluate(`
@@ -490,10 +496,13 @@ app.whenReady().then(async () => {
 
     await evaluate(`
       document.querySelector('[data-game="practice"]').click();
-      document.querySelector('[data-practice-mode="battle"]').click();
       document.querySelector('[data-count="1"]').click();
       document.getElementById('startButton').click();
     `);
+    assert.equal(await evaluate("document.querySelectorAll('#practiceModeOptions [data-practice-mode]').length"), 1,
+      'Bullet Dodge is the only current Practice scenario');
+    assert.equal(await evaluate("document.querySelector('#practiceModeOptions [data-practice-mode]').dataset.practiceMode"), 'dodge',
+      'Practice selects Bullet Dodge by default');
     await waitFor("document.querySelector('.tanks-game[data-practice=\"true\"]')");
     assert.equal(await evaluate("document.querySelector('.tanks-game').dataset.botCount"), '0',
       'Practice starts without bots');
