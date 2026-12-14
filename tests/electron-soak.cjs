@@ -163,6 +163,7 @@ async function startMode(mode) {
       'solo Heist starts with the selected single local player');
     assert.equal(await evaluate("document.querySelector('.tanks-game').dataset.botCount"), '1',
       'solo Heist fills the opposing slot with a bot');
+    await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
     const hiddenBasePixel = await evaluate(`(() => {
       const canvas = document.querySelector('.tanks-canvas');
       const ratio = Number(canvas.dataset.pixelRatio) || 1;
@@ -695,6 +696,8 @@ app.whenReady().then(async () => {
       document.getElementById('startButton').click();
     `);
     await waitFor("document.querySelector('.tanks-game[data-mode=\"hill\"]')");
+    windowRef.focus();
+    await waitFor('document.hasFocus()');
     await evaluate("window.dispatchEvent(new Event('focus'))");
     try {
       await waitFor("!document.querySelector('.tanks-overlay').classList.contains('is-hidden')", 50000);

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.4.8
+
+- Expanded Heist to the Survival-sized arena and randomized both team bases along distant perimeter routes each match.
+- Made carrying an enemy jewel score when the tank hull touches its own base square; Heist no longer requires the home jewel to be present.
+- Increased the Heist magazine to three shots before reloading.
+- Added randomized-layout, banking-contact, and magazine regression coverage; stabilized the Heist fog visual check during startup.
+
 ## 2.4.7
 
 - Added Open Map to Practice: a wall-free arena with one stationary, non-firing target that respawns after being destroyed.

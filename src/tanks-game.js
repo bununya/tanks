@@ -9,6 +9,7 @@ const BULLET_SPEED = 207;
 const BULLET_LIFETIME = 8;
 const ROCKET_BLAST_RADIUS = 38;
 const MAGAZINE_SIZE = 6;
+const HEIST_MAGAZINE_SIZE = 3;
 const RELOAD_SECONDS = 2;
 const MAX_CONTACTS_PER_FRAME = 24;
 const TAU = Math.PI * 2;
@@ -317,7 +318,7 @@ function soccerApproachPoint(ballX, ballY, goalX, goalY, distance, laneOffset = 
 
 function createMaze(sizeName = 'classic', seed = Math.random() * 0xffffffff, playerCount = 2, objectiveMode = false, soccerMode = false, survivalMode = false, soulMode = false, soulTeamMode = false, ctfMode = false, payloadMode = false, heistMode = false, practiceOpenMap = false) {
   const openObjectiveMap = objectiveMode || soccerMode || payloadMode || heistMode;
-  const baseDimensions = getMapDimensions(sizeName, payloadMode ? 8 : playerCount);
+  const baseDimensions = getMapDimensions(sizeName, heistMode ? Math.max(MAX_SURVIVAL_BOTS + 1, playerCount) : payloadMode ? 8 : playerCount);
   const soulColumns = Math.ceil(Math.sqrt(Math.max(1, 2 * playerCount)));
   const soulRows = Math.ceil(playerCount / soulColumns);
   const cols = soulMode && !soulTeamMode
@@ -346,6 +347,7 @@ function createMaze(sizeName = 'classic', seed = Math.random() * 0xffffffff, pla
   const grid = Array.from({ length: rows }, () => Array.from({ length: cols }, () => ({
     top: true, right: true, bottom: true, left: true, visited: false
   })));
+  const heistBases = [];
 
   const stack = [[0, 0]];
   grid[0][0].visited = true;
@@ -487,9 +489,8 @@ function createMaze(sizeName = 'classic', seed = Math.random() * 0xffffffff, pla
   }
 
   if (openObjectiveMap && heistMode) {
-    // The two bases are placed in opposite interior corners. Carve two
-    // independent perimeter routes between them so every Heist seed has
-    // multiple ways through the maze, even on the smallest arena.
+    // Keep two guaranteed routes around the arena perimeter, then place the
+    // jewel bases at different, randomized points along those routes.
     const openAdjacent = (col, row, nextCol, nextRow) => {
       if (nextCol > col) { grid[row][col].right = false; grid[nextRow][nextCol].left = false; }
       else if (nextCol < col) { grid[row][col].left = false; grid[nextRow][nextCol].right = false; }
@@ -517,17 +518,42 @@ function createMaze(sizeName = 'classic', seed = Math.random() * 0xffffffff, pla
     if (cols % 2) openColumn(Math.floor(cols / 2), 0, rows - 1);
     if (rows % 2) openRow(Math.floor(rows / 2), 0, cols - 1);
 
-    // Open a small 2x2 staging area at each base so a full team can spawn
-    // together without being boxed in.
-    for (const base of [{ col: left, row: top }, { col: right, row: bottom }]) {
-      const stepX = base.col === left ? 1 : -1;
-      const stepY = base.row === top ? 1 : -1;
-      const sideCol = base.col + stepX;
-      const sideRow = base.row + stepY;
-      openAdjacent(base.col, base.row, sideCol, base.row);
-      openAdjacent(base.col, base.row, base.col, sideRow);
-      openAdjacent(sideCol, base.row, sideCol, sideRow);
-      openAdjacent(base.col, sideRow, sideCol, sideRow);
+    const candidates = [];
+    for (let col = left + 1; col < right; col += 1) {
+      candidates.push({ col, row: top, inward: { dc: 0, dr: 1 }, tangent: { dc: col < (left + right) / 2 ? 1 : -1, dr: 0 } });
+      candidates.push({ col, row: bottom, inward: { dc: 0, dr: -1 }, tangent: { dc: col < (left + right) / 2 ? 1 : -1, dr: 0 } });
+    }
+    for (let row = top + 1; row < bottom; row += 1) {
+      candidates.push({ col: left, row, inward: { dc: 1, dr: 0 }, tangent: { dc: 0, dr: row < (top + bottom) / 2 ? 1 : -1 } });
+      candidates.push({ col: right, row, inward: { dc: -1, dr: 0 }, tangent: { dc: 0, dr: row < (top + bottom) / 2 ? 1 : -1 } });
+    }
+    const minimumSeparation = Math.hypot(right - left, bottom - top) * .62;
+    const pairs = [];
+    for (let first = 0; first < candidates.length; first += 1) {
+      for (let second = first + 1; second < candidates.length; second += 1) {
+        const distance = Math.hypot(candidates[first].col - candidates[second].col,
+          candidates[first].row - candidates[second].row);
+        if (distance >= minimumSeparation) pairs.push([candidates[first], candidates[second]]);
+      }
+    }
+    const selectedPair = pairs.length
+      ? pairs[Math.floor(random() * pairs.length)]
+      : [candidates[0], candidates.at(-1)];
+    if (random() < .5) selectedPair.reverse();
+    for (const anchor of selectedPair) {
+      const side = { col: anchor.col + anchor.tangent.dc, row: anchor.row + anchor.tangent.dr };
+      const inner = { col: anchor.col + anchor.inward.dc, row: anchor.row + anchor.inward.dr };
+      const diagonal = { col: side.col + anchor.inward.dc, row: side.row + anchor.inward.dr };
+      const cells = [anchor, inner, side, diagonal];
+      for (const from of cells) {
+        for (const to of cells) {
+          if (Math.abs(from.col - to.col) + Math.abs(from.row - to.row) === 1) {
+            openAdjacent(from.col, from.row, to.col, to.row);
+          }
+        }
+      }
+      heistBases.push({ col: anchor.col, row: anchor.row,
+        cells: cells.map(({ col, row }) => ({ col, row })) });
     }
   }
 
@@ -816,7 +842,7 @@ function createMaze(sizeName = 'classic', seed = Math.random() * 0xffffffff, pla
   return {
     sizeName, cols, rows, cell,
     left, top, width: cols * cell, height: rows * cell, grid, walls, wallBuckets, wallQueryStamp: 0,
-    movementScale,
+    movementScale, heistBases,
     payloadMode, payloadRouteVariant, payloadFlipX, payloadFlipY
   };
 }
@@ -1270,6 +1296,13 @@ function chooseGroupedTeamSpawnCells(maze, teamCount, teamSize) {
   })));
 }
 
+function chooseHeistSpawnCells(maze, teamCount, teamSize) {
+  const bases = maze.heistBases || [];
+  return bases.slice(0, teamCount).flatMap((base, teamIndex) => base.cells.slice(0, teamSize).map((cell, slot) => ({
+    ...cell, teamIndex, teamSpawnCol: base.col, teamSpawnRow: base.row, slot
+  })));
+}
+
 function soulSpawnPockets(maze, playerCount = 0) {
   const candidates = [];
   for (let row = 1; row < maze.rows - 1; row += 2) {
@@ -1467,6 +1500,8 @@ function resolveTeamPaletteIndices(teamCount, humanColorIndices = [], teamSize =
 function createTanks(maze, playerCount = 2, humanPlayerCount = playerCount, humanColorIndices = [], options = {}) {
   const spawns = options.payloadMode
     ? choosePayloadSpawnCells(maze, options.teamSize)
+    : options.heistMode
+    ? chooseHeistSpawnCells(maze, options.teamCount, options.teamSize)
     : options.soccerMode
     ? chooseSoccerSpawnCells(maze, options.teamSize)
     : options.soulMode ? options.teamMode
@@ -1873,7 +1908,7 @@ function drawTanksPreview(canvas, sizeName = 'classic', playerCount = 2, botCoun
   }
   createTanks(maze, totalPlayers, playerCount, humanColorIndices,
     { ...options, teamPaletteIndices, botPaletteIndex: Math.max(0, botPaletteIndex), largeMatchBlueBots,
-      bluePaletteIndex: Math.max(0, bluePaletteIndex), magazineSize: options.heistMode ? 2 : MAGAZINE_SIZE })
+      bluePaletteIndex: Math.max(0, bluePaletteIndex), magazineSize: options.heistMode ? HEIST_MAGAZINE_SIZE : MAGAZINE_SIZE })
     .forEach((tank) => drawTank(ctx, tank));
 }
 
@@ -1883,6 +1918,13 @@ function circleTouchesRect(x, y, radius, rect) {
   const dx = x - closestX;
   const dy = y - closestY;
   return dx * dx + dy * dy < radius * radius;
+}
+
+export function heistCanBankAtBase(jewelTeamIndex, carrierTeamIndex, tankX, tankY, tankRadius, baseX, baseY, baseSize) {
+  if (jewelTeamIndex === carrierTeamIndex) return false;
+  const half = Math.max(0, Number(baseSize) || 0) / 2;
+  return circleTouchesRect(tankX, tankY, Math.max(0, Number(tankRadius) || 0) + 2,
+    { left: baseX - half, right: baseX + half, top: baseY - half, bottom: baseY + half });
 }
 
 function collidesWithWall(x, y, radius, maze) {
@@ -2593,7 +2635,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   const objectiveMode = gameOptions.mode === 'hill' || flagObjectiveMode || payloadMode;
   const soulMode = gameOptions.mode === 'soul';
   const timedMode = (objectiveMode && !payloadMode) || soulMode;
-  const magazineSize = heistMode ? 2 : MAGAZINE_SIZE;
+  const magazineSize = heistMode ? HEIST_MAGAZINE_SIZE : MAGAZINE_SIZE;
   const reloadSeconds = heistMode ? 4 : Math.max(.1, Math.min(5, Number(gameOptions.reloadSeconds) || RELOAD_SECONDS));
   const shotCooldownEnabled = gameOptions.shotCooldownEnabled !== false;
   const tankColoredBullets = gameOptions.tankColoredBullets === true;
@@ -3188,8 +3230,12 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       const home = teamHome(carrier);
       const ownFlag = ctfFlags.find((candidate) => candidate.teamIndex === carrier.teamIndex);
       const hasOwnFlag = ownFlag && ownFlag.carrier === null;
-      if (flag.teamIndex !== carrier.teamIndex && hasOwnFlag
-        && Math.hypot(carrier.x - home.x, carrier.y - home.y) <= maze.cell * .48) {
+      const hasReturnedToBase = heistMode
+        ? heistCanBankAtBase(flag.teamIndex, carrier.teamIndex, carrier.x, carrier.y,
+          carrier.radius, home.x, home.y, maze.cell * .72)
+        : flag.teamIndex !== carrier.teamIndex && hasOwnFlag
+          && Math.hypot(carrier.x - home.x, carrier.y - home.y) <= maze.cell * .48;
+      if (hasReturnedToBase) {
         const scoringTeam = carrier.teamIndex;
         matchStats[flag.carrier].flagsCaptured += 1;
         addTeamPoints(scoringTeam, 50, flag.carrier);
