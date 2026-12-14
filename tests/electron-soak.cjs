@@ -516,6 +516,12 @@ app.whenReady().then(async () => {
       document.getElementById('startButton').click();
     `);
     await waitFor("document.querySelector('.tanks-game[data-practice=\"true\"]')");
+    assert.deepEqual(await evaluate(`(() => {
+      const button = document.querySelector('.tanks-practice-toggle');
+      return { parent: button?.parentElement?.classList.contains('other-game-actions'),
+        label: button?.textContent, toolbarStyle: button?.classList.contains('other-nav-button') };
+    })()`), { parent: true, label: 'SETTINGS', toolbarStyle: true },
+    'Practice settings are in the top action bar and match its button style');
     assert.equal(await evaluate("document.querySelector('.tanks-game').dataset.practiceOpenMap"), 'true',
       'Open Map can be selected for calm Practice tool checks');
     assert.equal(await evaluate("document.querySelector('.tanks-game').dataset.botCount"), '0',

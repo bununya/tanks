@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.4.10
+
+- Moved the Practice tools button into the top action bar beside Pause and Restart, renamed it Settings, and matched the existing toolbar style.
+- Kept the Practice button unavailable while Pause or results dialogs are open and return keyboard focus to it when closing the tools panel.
+
 ## 2.4.9
 
 - Enlarged Heist to 130% of Survival's maximum grid dimensions, adding substantially more maze to explore.

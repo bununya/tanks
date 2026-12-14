@@ -2861,6 +2861,13 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   const roundMessage = $('.tanks-round-message');
   const practiceToggle = $('.tanks-practice-toggle');
   const practicePanel = $('.tanks-practice-tools');
+  if (practiceToggle && practiceMode) {
+    practiceToggle.classList.add('other-nav-button');
+    practiceToggle.textContent = 'SETTINGS';
+    practiceToggle.setAttribute('aria-label', 'Open practice settings');
+    practiceToggle.title = 'Practice settings';
+    document.querySelector('.other-game-actions')?.append(practiceToggle);
+  }
   const practicePlayerSelect = $('#tanksPracticePlayer');
   const practiceDodgeSlider = $('#tanksPracticeDodgeRate');
   const matchClockNode = document.getElementById('otherGameClock');
@@ -2868,6 +2875,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
   function setModalBackground(dialog = null) {
     for (const child of stage.children) child.inert = Boolean(dialog && child !== dialog);
     if (hud) hud.inert = Boolean(dialog);
+    if (practiceToggle) practiceToggle.disabled = Boolean(dialog);
   }
   const keys = new Set();
   let tanks = createTanks(maze, playerCount, humanPlayerCount, humanColorIndices,
@@ -6233,6 +6241,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       canvas.removeEventListener('contextlost', onCanvasContextLost);
       canvas.removeEventListener('contextrestored', onCanvasContextRestored);
       practiceToggle?.removeEventListener('click', onPracticeToggle);
+      practiceToggle?.remove();
       $('.tanks-practice-close')?.removeEventListener('click', onPracticeClose);
       $('.tanks-practice-power-grid')?.removeEventListener('click', onPracticePowerClick);
       $('.tanks-practice-add-target')?.removeEventListener('click', onPracticeTargetClick);

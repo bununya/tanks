@@ -362,9 +362,6 @@ input[type=range]::-webkit-slider-thumb { margin-top: -6px; }
 .survival-difficulty-setting { margin-top: 13px; }
 .survival-difficulty-options { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; margin-top: 8px; }
 .survival-difficulty-setting .team-mode-hint { margin-top: 7px; }
-.tanks-practice-toggle { position: absolute; z-index: 3; top: 14px; right: 14px; display: inline-flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 12px; border: 1px solid #ffffff2a; border-radius: 8px; background: #20252be8; color: #eaf3fb; box-shadow: 0 5px 18px #0005; cursor: pointer; font: 750 9px var(--mono); letter-spacing: .7px; }
-.tanks-practice-toggle:hover { border-color: #74baff; background: #273441f2; }
-.tanks-practice-toggle span { color: #80bdff; font-size: 17px; }
 .tanks-practice-tools { position: absolute; z-index: 4; top: 60px; right: 14px; width: min(320px,calc(100% - 28px)); max-height: calc(100% - 74px); padding: 14px; overflow: auto; border: 1px solid #ffffff29; border-radius: 12px; background: linear-gradient(155deg,#292e33f7,#1b1e22f7); box-shadow: 0 16px 48px #0009; backdrop-filter: blur(12px); scrollbar-color: #56616c #22262a; }
 .tanks-practice-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
 .tanks-practice-heading > div { display: grid; gap: 3px; }
