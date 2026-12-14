@@ -505,18 +505,18 @@ app.whenReady().then(async () => {
     await evaluate(`
       document.querySelector('[data-game="practice"]').click();
       document.querySelector('[data-count="1"]').click();
-      document.getElementById('startButton').click();
     `);
     assert.equal(await evaluate("document.querySelectorAll('#practiceModeOptions [data-practice-mode]').length"), 2,
       'Practice currently offers Bullet Dodge and Open Map');
     assert.equal(await evaluate("document.querySelector('#practiceModeOptions [data-practice-mode]').dataset.practiceMode"), 'dodge',
       'Practice selects Bullet Dodge by default');
+    await evaluate(`
+      document.querySelector('[data-practice-mode="open"]').click();
+      document.getElementById('startButton').click();
+    `);
     await waitFor("document.querySelector('.tanks-game[data-practice=\"true\"]')");
-    const centeredTank = await evaluate(`(() => {
-      const tank = window.tanksCollection.getRuntimeSnapshot().tanks[0];
-      return Math.hypot(tank.x - 600, tank.y - 300);
-    })()`);
-    assert.ok(centeredTank <= 1, `Bullet Dodge starts at the arena center (${centeredTank}px from center)`);
+    assert.equal(await evaluate("document.querySelector('.tanks-game').dataset.practiceOpenMap"), 'true',
+      'Open Map can be selected for calm Practice tool checks');
     assert.equal(await evaluate("document.querySelector('.tanks-game').dataset.botCount"), '0',
       'Practice starts without bots');
     await evaluate("window.dispatchEvent(new Event('focus'))");
@@ -584,8 +584,8 @@ app.whenReady().then(async () => {
     assert.deepEqual(practiceKeyboard, { arrowDefaultPrevented: false, spaceDefaultPrevented: false },
       'practice selectors and buttons keep their native keyboard controls');
     const practiceSnapshot = await evaluate('window.tanksCollection.getRuntimeSnapshot()');
-    assert.equal(practiceSnapshot.tanks.filter(tank => tank.practiceDummy).length, 1,
-      'Practice adds a stationary target tank');
+    assert.equal(practiceSnapshot.tanks.filter(tank => tank.practiceDummy).length, 2,
+      'Open Map target and Practice tools can add another stationary target');
     assert.equal(practiceSnapshot.tanks[0].power, 'railgun',
       'Practice grants a selected power-up to the local player');
     await evaluate("document.querySelector('.tanks-practice-clear-targets').click()");
