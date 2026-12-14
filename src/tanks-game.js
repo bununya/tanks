@@ -30,7 +30,18 @@ const ROUTE_WAYPOINT_CACHE_LIMIT = 384;
 const BOT_TUNING = {
   thinkMin: .09, thinkMax: .17, dodgeMin: .075, dodgeMax: .12,
   aimBias: .018, aimMin: .23, aimMax: .36,
-  fireMin: .1, fireMax: .18, fireChance: .97, sprayChance: .5
+  fireMin: .1, fireMax: .18, fireChance: .97, sprayChance: .5,
+  sprayRangeCells: 3.4, sprayCooldownMin: 3.5, sprayCooldownMax: 6,
+  powerupPlanChance: .72, powerupEnemyCutoff: .9, enemyWithoutPowerChance: .76
+};
+
+const COMPETITIVE_BOT_TUNING = {
+  ...BOT_TUNING,
+  thinkMin: .07, thinkMax: .13, dodgeMin: .06, dodgeMax: .105,
+  aimBias: .01, aimMin: .16, aimMax: .24,
+  fireMin: .07, fireMax: .13, fireChance: .995, sprayChance: .68,
+  sprayRangeCells: 4, sprayCooldownMin: 2.8, sprayCooldownMax: 4.8,
+  powerupPlanChance: .6, powerupEnemyCutoff: .92, enemyWithoutPowerChance: .9
 };
 
 function botPowerupPriority(type, tank = {}) {
@@ -2513,7 +2524,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     tank.flagSpeedMultiplier = flagCarrierSpeedMultiplier;
     return tank;
   };
-  const botTuning = BOT_TUNING;
+  const botTuning = survivalMode ? BOT_TUNING : COMPETITIVE_BOT_TUNING;
   const playSound = typeof gameOptions.playSound === 'function' ? gameOptions.playSound : () => {};
   const reportPauseState = typeof gameOptions.onPauseState === 'function' ? gameOptions.onPauseState : () => {};
   const respawnMode = objectiveMode || soccerMode || soulMode || practiceMode;
@@ -4470,6 +4481,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       tank: other,
       index: otherIndex,
       distance: routeDistance(tank.x, tank.y, other.x, other.y) * randomBetween(.94, 1.08)
+        * (!survivalMode && other.isBot ? 1.18 : 1)
     })).filter((candidate) => candidate.index !== index && !candidate.tank.exploding
       && !(tank.teamId && candidate.tank.teamId === tank.teamId)).sort((a, b) => a.distance - b.distance);
     let nearestEnemy = enemies[0];
@@ -4480,7 +4492,9 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
           y: center.y + member.y / squad.length }), { x: 0, y: 0 });
         const closestToSquad = enemies.slice().sort((a, b) => (
           Math.hypot(a.tank.x - squadCenter.x, a.tank.y - squadCenter.y)
+            + (!survivalMode && a.tank.isBot ? maze.cell * .42 : 0)
           - Math.hypot(b.tank.x - squadCenter.x, b.tank.y - squadCenter.y)
+            - (!survivalMode && b.tank.isBot ? maze.cell * .42 : 0)
         ))[0];
         let order = teamAttackOrders.get(tank.teamId);
         let orderedEnemy = order ? enemies.find((candidate) => candidate.index === order.targetIndex) : null;
@@ -4546,9 +4560,10 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         brain.planMode = 'safe';
       } else if (powerRouteAvailable) {
         const choice = Math.random();
-        brain.planMode = choice < .72 ? 'powerup' : choice < .9 ? 'enemy' : 'safe';
+        brain.planMode = choice < botTuning.powerupPlanChance ? 'powerup'
+          : choice < botTuning.powerupEnemyCutoff ? 'enemy' : 'safe';
       } else {
-        brain.planMode = Math.random() < .76 ? 'enemy' : 'safe';
+        brain.planMode = Math.random() < botTuning.enemyWithoutPowerChance ? 'enemy' : 'safe';
       }
       brain.planUntil = simTime + randomBetween(2.7, 4.4);
       brain.safeSpot = brain.planMode === 'safe' ? chooseBotSafeSpot(tank, enemies, bulletRisk) : null;
@@ -4976,6 +4991,26 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     if (dodging) waypoint = brain.dodgePoint;
     const targetDistance = target ? Math.hypot(target.x - tank.x, target.y - tank.y) : Infinity;
     const hasSight = Boolean(target && botLineOfSight(tank, target));
+    const directTargetAngle = target ? Math.atan2(target.y - tank.y, target.x - tank.x) : null;
+    let predictedTargetAngle = directTargetAngle;
+    if (target) {
+      const mapScale = maze.movementScale || 1;
+      const baseProjectileSpeed = tank.power === 'spread' ? 218 * mapScale
+        : tank.power === 'railgun' ? 245 * mapScale
+          : BULLET_SPEED * mapScale;
+      const projectileSpeed = tank.power === 'rocket' ? tankMaxSpeed(tank, maze, soulWeightPercent)
+        : tank.power === 'laser' ? LASER_SPEED
+          : bulletSpeedFor(tank, baseProjectileSpeed);
+      const leadTime = tank.power === 'rocket' ? .04 : projectileInterceptTime(tank, target, projectileSpeed);
+      let aimX = target.x + target.vx * leadTime;
+      let aimY = target.y + target.vy * leadTime;
+      if (!botLineOfSight(tank, { x: aimX, y: aimY })) {
+        aimX = target.x;
+        aimY = target.y;
+      }
+      predictedTargetAngle = Math.atan2(aimY - tank.y, aimX - tank.x);
+    }
+    const steeringAimAngle = survivalMode ? directTargetAngle : predictedTargetAngle;
     if (decisionDue && target && brain.targetKind === 'enemy' && !hasSight && !dodging
       && !tank.power && brain.sprayShotsLeft <= 0 && simTime >= brain.bankShotCooldownUntil) {
       brain.bankShotCooldownUntil = simTime + randomBetween(1.8, 2.8);
@@ -5008,7 +5043,7 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     const atSafeSpot = Boolean(brain.targetKind === 'safe' && brain.targetPoint
       && Math.hypot(tank.x - brain.targetPoint.x, tank.y - brain.targetPoint.y) < maze.cell * .22);
     if (decisionDue && !tank.power && brain.sprayShotsLeft <= 0 && brain.sprayCooldownUntil <= simTime
-      && target && hasSight && !dodging && tank.ammo >= 3 && targetDistance < maze.cell * 3.4
+      && target && hasSight && !dodging && tank.ammo >= 3 && targetDistance < maze.cell * botTuning.sprayRangeCells
       && Math.random() < botTuning.sprayChance) {
       const leadTime = projectileInterceptTime(tank, target,
         bulletSpeedFor(tank, BULLET_SPEED * (maze.movementScale || 1)));
@@ -5016,10 +5051,10 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         target.x + target.vx * leadTime - tank.x);
       brain.sprayShotsLeft = 3;
       brain.sprayIndex = 0;
-      brain.sprayCooldownUntil = simTime + randomBetween(3.5, 6);
+      brain.sprayCooldownUntil = simTime + randomBetween(botTuning.sprayCooldownMin, botTuning.sprayCooldownMax);
     }
     if (target && hasSight && !dodging && !reloadRetreating && brain.targetKind === 'enemy' && !holdingSoccerGoal) {
-      const aim = Math.atan2(target.y - tank.y, target.x - tank.x);
+      const aim = steeringAimAngle;
       waypoint = brain.attackStyle === 'orbit' && targetDistance < maze.cell * .95
         ? { x: tank.x + Math.cos(aim + brain.orbitSign * Math.PI / 2) * maze.cell * .72,
           y: tank.y + Math.sin(aim + brain.orbitSign * Math.PI / 2) * maze.cell * .72 }
@@ -5045,8 +5080,8 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
     if (bankShotActive && !dodging) {
       desiredAngle = brain.bankShotAngle;
     } else if (target && hasSight && !dodging && (brain.targetKind === 'enemy' || atSafeSpot || aimingAtSoccerThreat)) {
-      const aim = Math.atan2(target.y - tank.y, target.x - tank.x);
-      const orbitOffset = brain.attackStyle === 'orbit'
+      const aim = steeringAimAngle;
+      const orbitOffset = survivalMode && brain.attackStyle === 'orbit'
         && brain.targetKind === 'enemy'
         ? brain.orbitSign * (targetDistance < maze.cell * .8 ? .92 : .2)
         : 0;
@@ -5059,9 +5094,9 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
       desiredAngle = brain.sprayCenterAngle + offsets[Math.min(2, brain.sprayIndex)];
     } else if (target && hasSight && !dodging && brain.fireCheckIn < .17
       && (brain.targetKind === 'enemy' || atSafeSpot || aimingAtSoccerThreat)) {
-      desiredAngle = Math.atan2(target.y - tank.y, target.x - tank.x) + brain.angleBias;
+      desiredAngle = steeringAimAngle + brain.angleBias;
     }
-    if (reverseFiring) desiredAngle = Math.atan2(target.y - tank.y, target.x - tank.x) + brain.angleBias;
+    if (reverseFiring) desiredAngle = steeringAimAngle + brain.angleBias;
     const error = Math.atan2(Math.sin(desiredAngle - tank.angle), Math.cos(desiredAngle - tank.angle));
     const turnLeft = error < -.12;
     const turnRight = error > .12;
@@ -5080,23 +5115,8 @@ function startTanksGame(mount, sizeName = 'classic', humanPlayerCount = 2, contr
         && (brain.targetKind === 'enemy' || atSafeSpot || reverseFiring || aimingAtSoccerThreat || bankShotActive)) {
         let firingAngle = brain.bankShotAngle;
         if (!bankShotActive) {
-          const mapScale = maze.movementScale || 1;
-          const baseProjectileSpeed = tank.power === 'spread' ? 218 * mapScale
-            : tank.power === 'railgun' ? 245 * mapScale
-              : BULLET_SPEED * mapScale;
-          const projectileSpeed = tank.power === 'rocket' ? tankMaxSpeed(tank, maze, soulWeightPercent)
-            : tank.power === 'laser' ? LASER_SPEED
-              : bulletSpeedFor(tank, baseProjectileSpeed);
-          const leadTime = tank.power === 'rocket' ? .04 : projectileInterceptTime(tank, target, projectileSpeed);
-          let aimX = target.x + target.vx * leadTime;
-          let aimY = target.y + target.vy * leadTime;
-          if (!botLineOfSight(tank, { x: aimX, y: aimY })) {
-            aimX = target.x;
-            aimY = target.y;
-          }
-          const aimAngle = Math.atan2(aimY - tank.y, aimX - tank.x);
           const sprayAimAngle = brain.sprayCenterAngle + [-.2, 0, .2][Math.min(2, brain.sprayIndex)];
-          firingAngle = brain.sprayShotsLeft > 0 && !tank.power ? sprayAimAngle : aimAngle;
+          firingAngle = brain.sprayShotsLeft > 0 && !tank.power ? sprayAimAngle : predictedTargetAngle;
         }
         const aimError = Math.atan2(Math.sin(firingAngle - tank.angle), Math.cos(firingAngle - tank.angle));
         const baseTolerance = brain.sprayShotsLeft > 0 && !tank.power ? randomBetween(botTuning.aimMin * .75, botTuning.aimMax * .75)

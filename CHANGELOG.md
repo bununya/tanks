@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.4.5
+
+- Improved non-Survival bot combat: faster decisions, more accurate lead aiming, more frequent and longer-range sprays, and more consistent firing.
+- Made bots more likely to engage instead of retreating and slightly more likely to target human opponents.
+- Kept Survival's existing bot difficulty unchanged.
+
 ## 2.4.4
 
 - Reduced rocket blast damage and visual particle spread so nearby players are not eliminated from across a large part of the arena. Players who shoot down a rocket are only caught in the blast when they are within its radius.
